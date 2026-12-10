@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
@@ -74,11 +75,13 @@ class DeterministicBackend:
             return []
         for document in documents:
             content = str(document.get("content", ""))
-            if term in content.lower():
+            match = re.search(re.escape(term), content, re.IGNORECASE)
+            if match is not None:
+                start = max(0, match.start() - 200)
                 return [
                     Evidence(
                         document_title=str(document.get("title", "Document")),
-                        quote=content[:1_000],
+                        quote=content[start : start + 1_000],
                         source_uri=document.get("source_uri"),
                     )
                 ]

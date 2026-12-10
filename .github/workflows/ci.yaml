@@ -32,3 +32,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test and typecheck infrastructure
         run: make iac-test
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install build
+      - run: python -m build
+      - name: Install wheel and exercise the CLI outside the checkout
+        run: |
+          python -m venv /tmp/vendorlens-wheel
+          /tmp/vendorlens-wheel/bin/python -m pip install dist/*.whl
+          python scripts/package-smoke.py /tmp/vendorlens-wheel/bin/vendorlens

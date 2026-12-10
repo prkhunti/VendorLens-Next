@@ -24,7 +24,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await container.close()
 
 
-app = FastAPI(title="Supplier Assurance AgentCore Runtime", lifespan=lifespan)
+app = FastAPI(title="VendorLens AgentCore Runtime", lifespan=lifespan)
 
 
 @app.get("/ping")

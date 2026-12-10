@@ -53,7 +53,7 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
             await active_container.close()
 
     app = FastAPI(
-        title="Supplier Assurance Copilot",
+        title="VendorLens",
         version="0.1.0",
         description="Auditable multi-agent supplier onboarding and risk review.",
         lifespan=lifespan,

@@ -30,7 +30,7 @@ def create_mcp_server(governance: GovernanceService) -> MCPServer:
         MCP server exposing only the approved-action execution capability.
     """
     server = MCPServer(
-        "Supplier Assurance Enterprise Tools",
+        "VendorLens Enterprise Tools",
         instructions=(
             "Execute only pre-approved supplier actions by identifier. "
             "Never infer or replace action arguments."

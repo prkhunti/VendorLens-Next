@@ -1,17 +1,18 @@
-# Supplier Assurance Copilot
+# VendorLens
 
-Governed multi-agent supplier-risk review with evidence-backed recommendations,
-durable human approval, and deterministic enterprise actions.
+Review supplier evidence, track risks, and keep consequential decisions under human approval.
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](infra/docker-compose.yaml)
 [![AWS CDK](https://img.shields.io/badge/AWS-CDK-FF9900?logo=amazonwebservices&logoColor=white)](infra/iac)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Supplier Assurance Copilot is a portfolio/reference implementation of a third-party risk-review
-system. It coordinates security, legal, and financial reviewers, produces typed findings with
+VendorLens is an open-source, self-hosted third-party risk-review system. It coordinates security, legal, and financial reviewers, produces typed findings with
 source evidence, pauses for analyst confirmation, and turns the final recommendation into an
 immutable action proposal.
+
+VendorLens is the next iteration of [multi-agent-system](https://github.com/prkhunti/multi-agent-system).
+It builds on the original supplier assurance copilot with a standalone CLI and Python SDK for local evidence review.
 
 The central design rule is simple: **the AI recommends; deterministic services authorize and
 execute**. A separate human approver controls consequential actions, and the MCP execution tool
@@ -24,11 +25,34 @@ The repository includes:
 - an isolated LiteLLM gateway option for centrally managed model routing;
 - separate AWS demo and production CDK stacks with explicit cost and durability boundaries.
 
-> Supplier Assurance Copilot demonstrates production-oriented controls and architecture
-> tradeoffs. It is not a deployed production supplier-management system, and its deterministic
-> fixtures are not evidence that a live model or supplier should be trusted.
+## Try a draft review locally
 
-## Why Supplier Assurance Copilot
+Requires Python 3.12+. From this checkout:
+
+```bash
+python -m pip install .
+vendorlens init
+vendorlens review vendorlens-case.json --output vendorlens-output
+```
+
+Open `vendorlens-output/report.md` for the draft risk register and suggested
+remediation. `review.json` contains the source text, content hashes and typed review.
+The synthetic example reports security, legal and financial findings and remains
+**requires human review**. Existing files are never overwritten.
+
+This local path uses deterministic keyword rules, not a live model. It exercises
+the existing LangGraph review workflow without a database, Docker or model key.
+Literal quotation checks confirm that quoted text exists in the supplied document;
+they do not establish semantic support, completeness, certification or vendor safety.
+Missing evidence stays explicitly unverified. Reports contain sensitive source text.
+
+The distribution can be built locally; PyPI publication and name ownership are not
+verified. Do not assume `pip install vendorlens` installs this repository yet.
+
+See [local CLI and SDK](docs/local-review.md). For durable cases, analyst confirmation,
+independent approval and controlled execution, use the service stack below.
+
+## Why VendorLens
 
 Supplier onboarding is document-heavy and crosses several specialist teams. Reviewers need to
 understand security questionnaires, contracts, financial evidence, and internal policy while
@@ -107,8 +131,8 @@ must never weaken a case's data-classification policy.
 
 ## Quick Start: Credential-Free Docker Stack
 
-Requirements: Docker Desktop or Docker Engine, Docker Compose v2, and `make`. Python, Node.js,
-CDK, and the AWS CLI are not installed or run on the host for project workflows.
+Requirements for the service stack: Docker Desktop or Docker Engine, Docker Compose v2,
+and `make`. The standalone CLI above is a separate Python installation path.
 
 ```bash
 make env
@@ -281,7 +305,7 @@ Run `make help` for the complete command list.
 ## Repository Structure
 
 ```text
-multi-agent-system/
+VendorLens/
 ├── apps/
 │   ├── api/                    # FastAPI routes, dependencies, migrations
 │   ├── agent_runtime/          # AgentCore-compatible LangGraph entry point
@@ -339,7 +363,7 @@ state.
 
 ```mermaid
 flowchart LR
-    Analyst["Portfolio reviewer / analyst"] -->|"HTTPS + development identity headers"| HttpApi["Amazon API Gateway<br/>HTTP API"]
+    Analyst["Demo analyst"] -->|"HTTPS + development identity headers"| HttpApi["Amazon API Gateway<br/>HTTP API"]
     HttpApi -->|"Lambda proxy integration"| Api["AWS Lambda container<br/>FastAPI API"]
 
     subgraph Runtime["Single ephemeral Lambda runtime"]
@@ -446,8 +470,8 @@ Follow the strict deployment instructions in
 
 ## Status And Limitations
 
-- Supplier Assurance Copilot is a portfolio/reference implementation, not a deployed production
-  supplier-management or third-party-risk service.
+- VendorLens is early-stage software. Production deployment and operational readiness
+  have not been established.
 - The deterministic provider proves workflow behavior and safety rules; it does not measure live
   model quality.
 - The demo CDK stack is intentionally ephemeral and excludes durable, billable production
@@ -471,14 +495,17 @@ Follow the strict deployment instructions in
 2. Route API review execution through the stable AgentCore Runtime endpoint and expose the MCP
    service through AgentCore Gateway.
 3. Add an actual supplier sandbox API and Step Functions callback-token ingestion.
-4. Add OpenSearch hybrid retrieval, OpenTelemetry, Langfuse, Ragas, Promptfoo, and SentinelEval.
+4. Add OpenSearch hybrid retrieval, OpenTelemetry, Langfuse, Ragas, Promptfoo, and ShipEval.
 
 See docs/architecture/overview.md for system boundaries and delivery sequencing.
 
 ## Project Policies
 
-This repository is published primarily as a portfolio and reference implementation. External
-issues and pull requests are not currently accepted.
+External issues and pull requests are welcome. Start with the [contribution backlog](docs/contribution-backlog.md),
+[roadmap](ROADMAP.md), [framework guidance](frameworks/README.md), or [connector guidance](connectors/README.md).
+
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Changelog](CHANGELOG.md)
 
 - [Contributing policy](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)

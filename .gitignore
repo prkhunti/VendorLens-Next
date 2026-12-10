@@ -17,3 +17,6 @@ apps/web/.next/
 node_modules/
 cdk.out/
 tmp/
+
+vendorlens-case.json
+vendorlens-output/

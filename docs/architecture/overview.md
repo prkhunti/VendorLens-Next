@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-The Supplier Assurance Copilot augments an existing supplier-onboarding process. It gathers
+The VendorLens augments an existing supplier-onboarding process. It gathers
 evidence and proposes a decision, but the enterprise remains the system of record and a human
 remains accountable for externally visible changes.
 

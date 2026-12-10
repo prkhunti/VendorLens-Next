@@ -3,19 +3,24 @@ requires = ["setuptools>=80", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "supplier-assurance-copilot"
+name = "vendorlens"
 version = "0.1.0"
-description = "Auditable multi-agent supplier onboarding and third-party risk review"
+description = "Evidence-linked supplier risk reviews with human approval boundaries"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.40,<2",
     "langchain>=1.0,<2",
     "langgraph>=1.0,<2",
+    "langsmith>=0.3,<1",
     "openai>=2.0,<3",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.10,<3",
     "pyjwt[crypto]>=2.12,<3",
 ]
+
+[project.scripts]
+vendorlens = "apps.cli.main:main"
 
 [project.optional-dependencies]
 api = [
@@ -74,8 +79,14 @@ outbox = [
     "sqlalchemy[asyncio]>=2.0,<3",
 ]
 
+[tool.setuptools.package-dir]
+vendorlens = "packages/vendorlens"
+
 [tool.setuptools.packages.find]
-include = ["apps*", "packages*"]
+where = [".", "packages"]
+include = ["apps*", "packages*", "vendorlens*"]
+exclude = ["packages.vendorlens*"]
+namespaces = false
 
 [tool.ruff]
 line-length = 100
