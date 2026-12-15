@@ -6,7 +6,7 @@ PROJECT_ROOT=$(dirname "$SCRIPT_DIR")
 
 cd "$PROJECT_ROOT"
 test -f .env || cp .env.example .env
-exec docker compose \
+exec docker compose --env-file .env \
     -f infra/docker-compose.yaml \
     -f infra/docker-compose.dev.yaml \
     up --build api

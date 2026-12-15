@@ -1,6 +1,9 @@
 # Local draft reviews
 
 Install from the checkout with `python -m pip install .` (Python 3.12+).
+Run `vendorlens demo` for an in-memory preview. It prints the findings and
+suggested outcome, then exits without creating case or report files.
+
 `vendorlens init` writes a synthetic JSON case. Replace its supplier name and
 extracted text, then run:
 
@@ -25,7 +28,7 @@ import asyncio
 from pathlib import Path
 from vendorlens import SupplierCaseCreate, review_case, render_markdown
 
-case = SupplierCaseCreate.model_validate_json(Path("vendorlens-case.json").read_text())
+case = SupplierCaseCreate.model_validate_json(Path("vendorlens-case.json").read_text(encoding="utf-8"))
 draft = asyncio.run(review_case(case))
 print(render_markdown(draft))
 ```

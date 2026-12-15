@@ -7,6 +7,8 @@ name = "vendorlens"
 version = "0.1.0"
 description = "Evidence-linked supplier risk reviews with human approval boundaries"
 readme = "README.md"
+license = "MIT"
+authors = [{ name = "Prakash Khunti" }]
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.40,<2",
@@ -18,6 +20,11 @@ dependencies = [
     "pydantic-settings>=2.10,<3",
     "pyjwt[crypto]>=2.12,<3",
 ]
+
+[project.urls]
+Repository = "https://github.com/prkhunti/VendorLens-Next"
+Issues = "https://github.com/prkhunti/VendorLens-Next/issues"
+Documentation = "https://github.com/prkhunti/VendorLens-Next/blob/main/docs/local-review.md"
 
 [project.scripts]
 vendorlens = "apps.cli.main:main"

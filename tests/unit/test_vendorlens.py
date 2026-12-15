@@ -123,3 +123,18 @@ async def test_local_review_disables_ambient_tracing(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(DeterministicBackend, "generate", observed)
     await review_case(_case())
     assert contexts and all(value is False for value in contexts)
+
+
+def test_demo_is_repeatable_and_writes_no_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["demo"]) == 0
+    preview = capsys.readouterr().out
+    assert "4 findings" in preview
+    assert "[no evidence]" in preview
+    assert "Suggested outcome: escalate" in preview
+    assert "requires human review" in preview
+    assert main(["demo"]) == 0
+    assert capsys.readouterr().out == preview
+    assert not list(tmp_path.iterdir())

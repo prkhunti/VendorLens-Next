@@ -1,145 +1,166 @@
 # VendorLens
 
-Review supplier evidence, track risks, and keep consequential decisions under human approval.
+Review supplier risks from source documents, check the evidence, and keep approval in human hands.
 
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![CI](https://github.com/prkhunti/VendorLens-Next/actions/workflows/ci.yaml/badge.svg)](https://github.com/prkhunti/VendorLens-Next/actions/workflows/ci.yaml)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](infra/docker-compose.yaml)
 [![AWS CDK](https://img.shields.io/badge/AWS-CDK-FF9900?logo=amazonwebservices&logoColor=white)](infra/iac)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-VendorLens is an open-source, self-hosted third-party risk-review system. It coordinates security, legal, and financial reviewers, produces typed findings with
-source evidence, pauses for analyst confirmation, and turns the final recommendation into an
-immutable action proposal.
+VendorLens builds on [multi-agent-system](https://github.com/prkhunti/multi-agent-system)
+with a standalone Python SDK and CLI. Start with a synthetic supplier or bring extracted
+text from your own documents. The local workflow produces a draft. The optional service
+stack adds persistent cases, analyst confirmation and independent approval.
 
-VendorLens is the next iteration of [multi-agent-system](https://github.com/prkhunti/multi-agent-system).
-It builds on the original supplier assurance copilot with a standalone CLI and Python SDK for local evidence review.
-
-The central design rule is simple: **the AI recommends; deterministic services authorize and
-execute**. A separate human approver controls consequential actions, and the MCP execution tool
-reloads approved arguments from PostgreSQL instead of accepting model-supplied write parameters.
-
-The repository includes:
-
-- a deterministic, credential-free backend for local development and CI;
-- native OpenAI Responses and Amazon Bedrock Converse adapters;
-- an isolated LiteLLM gateway option for centrally managed model routing;
-- separate AWS demo and production CDK stacks with explicit cost and durability boundaries.
-
-## Try a draft review locally
-
-Requires Python 3.12+. From this checkout:
-
-```bash
-python -m pip install .
-vendorlens init
-vendorlens review vendorlens-case.json --output vendorlens-output
-```
-
-Open `vendorlens-output/report.md` for the draft risk register and suggested
-remediation. `review.json` contains the source text, content hashes and typed review.
-The synthetic example reports security, legal and financial findings and remains
-**requires human review**. Existing files are never overwritten.
-
-This local path uses deterministic keyword rules, not a live model. It exercises
-the existing LangGraph review workflow without a database, Docker or model key.
-Literal quotation checks confirm that quoted text exists in the supplied document;
-they do not establish semantic support, completeness, certification or vendor safety.
-Missing evidence stays explicitly unverified. Reports contain sensitive source text.
-
-The distribution can be built locally; PyPI publication and name ownership are not
-verified. Do not assume `pip install vendorlens` installs this repository yet.
-
-See [local CLI and SDK](docs/local-review.md). For durable cases, analyst confirmation,
-independent approval and controlled execution, use the service stack below.
+| Goal | Start here | Requirements |
+| --- | --- | --- |
+| See a review in the terminal | [Run the demo](#quick-start-cli-demo) | Python 3.12+ |
+| Generate a risk register and inspect quotations | [Review a case](#review-a-local-case) | Installed CLI and JSON |
+| Integrate with a Python application | [Use the SDK](docs/local-review.md#python-sdk) | Python 3.12+ |
+| Explore the REST API | [Start the API](#quick-start-credential-free-docker-stack) | Docker Compose v2 and Make |
+| Test approval and controlled execution | [Run the governed flow](#complete-governed-docker-flow) | Docker Compose v2 and Make |
 
 ## Why VendorLens
 
-Supplier onboarding is document-heavy and crosses several specialist teams. Reviewers need to
-understand security questionnaires, contracts, financial evidence, and internal policy while
-preserving a clear record of what was found, who approved the outcome, and what changed in an
-enterprise system.
-
-This project makes those responsibilities inspectable:
-
-- run security, legal, and financial analysis in parallel;
-- require structured findings with evidence, severity, confidence, and remediation;
-- treat document content as untrusted evidence rather than agent instructions;
-- checkpoint analyst clarification and resume it after a process restart;
-- separate probabilistic recommendations from deterministic approval and execution;
-- preserve tenant boundaries, append-only audit events, and idempotent retries;
-- deliver long-running approval work through Step Functions without keeping an AI runtime alive.
+A contract can contain an unlimited liability clause, while a security questionnaire
+can simply leave out independent assurance. Those findings need different follow-up.
+VendorLens shows reviewers which statements have a matching quotation and which need
+more evidence. An analyst can inspect the draft before any decision reaches an approver.
 
 ## Key Features
 
-- **Bounded multi-agent review**: LangGraph coordinates three narrow specialists and one synthesis
-  step rather than an open-ended agent conversation.
-- **Durable human-in-the-loop state**: PostgreSQL checkpoints preserve analyst interrupts and
-  completed specialist work across runtime restarts.
-- **Governed enterprise actions**: model output becomes an immutable proposal; a different human
-  approves it; MCP accepts only the action ID and reloads approved arguments server-side.
-- **Failure-safe delivery**: a transactional outbox, leased retries, stable workflow names, and
-  stored execution receipts make at-least-once delivery safe.
-- **Evidence retrieval**: structural chunking, deterministic or Bedrock embeddings, case-local
-  pgvector search, and Docling parsing boundaries support source-grounded review.
-- **Identity and tenancy controls**: development headers support local demos while production
-  configuration validates OIDC access tokens and tenant-scopes business state.
-- **Credential-free verification**: deterministic generation, in-memory defaults, safety tests,
-  and a complete Docker smoke path run without a paid model API.
-- **Two honest AWS paths**: an ephemeral, guarded demo stack is isolated from the intentionally
-  billable and durable production architecture.
+- **Local drafts** run deterministic keyword rules with no API key, database or Docker.
+- **Evidence checks** match quotes to document titles and source text, record SHA-256
+  hashes and recheck the saved draft before exporting Markdown.
+- **Specialist reviews** run security, legal and financial checks in parallel through
+  LangGraph. A synthesis step produces a typed recommendation.
+- **Durable cases** use PostgreSQL for checkpoints and audit events, with pgvector
+  for case-scoped search. An interrupted review can resume after a restart.
+- **Controlled actions** require a separate approver. The MCP tool accepts an action ID
+  and retrieves the approved arguments from storage. The bundled supplier adapter simulates the write.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-    Analyst["Analyst"] -->|"case + evidence"| API["FastAPI API"]
-    API --> Graph["LangGraph review workflow"]
-    Graph --> Security["Security reviewer"]
-    Graph --> Legal["Legal reviewer"]
-    Graph --> Finance["Financial reviewer"]
-    Security --> Synthesis["Typed synthesis"]
+flowchart TD
+    CLI["CLI or Python SDK"] --> Graph["LangGraph review"]
+    API["FastAPI case service"] --> Graph
+    Graph --> Security["Security"]
+    Graph --> Legal["Legal"]
+    Graph --> Finance["Finance"]
+    Security --> Synthesis["Typed findings and recommendation"]
     Legal --> Synthesis
     Finance --> Synthesis
-    Synthesis --> Proposal["Immutable action proposal"]
-    Proposal --> Approval["Independent human approval"]
-    Approval --> MCP["Approval-gated MCP tool"]
-    MCP --> Supplier["Supplier system adapter"]
-
-    API <--> Postgres[("PostgreSQL + pgvector")]
-    Graph <--> Postgres
+    Synthesis -->|Local| Draft["Draft report for human review"]
+    Synthesis -->|Service| Proposal["Analyst review and action proposal"]
     Proposal --> Outbox["Transactional outbox"]
-    Outbox --> StepFunctions["Step Functions approval lifecycle"]
-    StepFunctions --> Approval
+    Outbox --> Approval["Independent approval"]
+    Approval -->|Approved ID| MCP["MCP execution tool"]
+    MCP --> Supplier["Simulated supplier system"]
+    API <--> DB[("PostgreSQL and pgvector")]
+    DB <--> Proposal
 ```
 
-LangGraph owns cognitive review state, parallel specialists, analyst clarification, and
-checkpoints. Step Functions owns the outer business lifecycle and formal approval wait.
-PostgreSQL remains authoritative for cases, reviews, proposals, approvals, audit events, outbox
-messages, and checkpoints.
+LangGraph coordinates the reviewers. The service stores evidence, review state,
+proposals and receipts in PostgreSQL. The Docker example uses a local approval workflow.
+The AWS configuration uses Step Functions for the longer business transaction.
 
 ## Supported Providers
 
 | Provider | Credential | Intended use |
 | --- | --- | --- |
 | Deterministic | None | Offline development, tests, CI, and repeatable demonstrations |
-| OpenAI Responses | `OPENAI_API_KEY` | Native hosted model generation |
+| OpenAI Responses | `OPENAI_API_KEY`, `OPENAI_MODEL` | Native hosted model generation |
 | Amazon Bedrock | AWS credentials | Converse generation and Titan embeddings |
 | LiteLLM | Gateway configuration | Isolated logical-model routing through a trusted proxy |
 
 Provider availability is configuration-driven. Live providers are opt-in, and provider fallback
 must never weaken a case's data-classification policy.
 
+## Quick Start: CLI Demo
+
+[Download the ZIP](https://github.com/prkhunti/VendorLens-Next/archive/refs/heads/main.zip),
+extract it and open a terminal in `VendorLens-Next-main`. Alternatively, clone the repository.
+
+```bash
+git clone https://github.com/prkhunti/VendorLens-Next.git
+cd VendorLens-Next
+```
+
+Use Python 3.12 or newer with `venv` and `pip`. Installation downloads dependencies.
+The demo runs offline once installed. Install from this checkout using the trailing
+dot in `pip install .`. This project is distributed through GitHub.
+
+**macOS and Linux**
+
+```bash
+python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+vendorlens demo
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\vendorlens.exe demo
+```
+
+Use your installed Python version in place of `-3.12` if needed. For the following
+commands on Windows, replace `vendorlens` with `.\.venv\Scripts\vendorlens.exe`.
+
+The demo creates no case or report files. Run it as often as you like.
+
+```text
+Northstar Analytics (synthetic) | 4 findings
+  high     Financial continuity concern [Financial statement]
+  high     Unlimited liability clause [Contract]
+  medium   Independent security assurance is missing [no evidence]
+  critical Shared credentials are permitted [Security questionnaire]
+Suggested outcome: escalate
+Draft requires human review. No action taken.
+```
+
+## Review A Local Case
+
+```bash
+vendorlens init
+vendorlens review vendorlens-case.json --output vendorlens-output
+vendorlens report vendorlens-output/review.json --output another-report.md
+```
+
+| File | What to inspect |
+| --- | --- |
+| `vendorlens-case.json` | Synthetic supplier and three documents. Edit this file to review your own extracted text. |
+| `vendorlens-output/report.md` | Risk register, missing evidence, matched quotes, suggested remediation and source hashes. |
+| `vendorlens-output/review.json` | Full source text and typed draft with status `requires_human_review`. |
+| `another-report.md` | Optional export after revalidating the saved draft. |
+
+For example, the security finding quotes “Support uses shared credentials.” The
+assurance finding has no quotation. A reviewer needs to request supporting evidence.
+
+Use a new output directory for each run. The CLI refuses to overwrite existing files.
+Keep inputs and reports private. Files are unencrypted and can include sensitive text.
+The input accepts up to 50 uniquely titled documents, 1 MB of combined text and 4 MB
+of JSON. Extract text from PDFs or Word files first. See the [CLI and SDK guide](docs/local-review.md)
+for exit codes, validation and limitations.
+
 ## Quick Start: Credential-Free Docker Stack
 
-Requirements for the service stack: Docker Desktop or Docker Engine, Docker Compose v2,
-and `make`. The standalone CLI above is a separate Python installation path.
+From the extracted or cloned repository, use Docker Desktop or Docker Engine,
+Compose v2 with `up --wait`, and Make. On Windows use WSL with Docker integration.
+The stack runs independently of the Python installation above.
 
 ```bash
 make env
 make dev-build
 ```
 
-Open:
+Wait for the API to start, then open one of these local URLs.
 
 | Service | URL |
 | --- | --- |
@@ -152,18 +173,20 @@ model or cloud calls. Stop it with `Ctrl+C`, or use `make dev-down` from another
 
 ## Complete Governed Docker Flow
 
-Requirements: Docker Desktop or Docker Engine, Docker Compose v2, and `make`.
+Use the same Docker prerequisites and the default `.env.example` settings. Stop the
+development stack with `make dev-down` first if it is running. A single command
+builds and starts the services, waits for readiness and runs the synthetic case.
 
 ```bash
-make env
-make governance-up
 make smoke
 ```
 
 The governed profile starts FastAPI, PostgreSQL with pgvector, Redis, the transactional outbox
 worker, and the approval-gated MCP server. The smoke verifies migrations, retrieval, durable
 pause/resume, review persistence, independent approval, MCP execution, and audit history without
-requiring model credentials.
+requiring model credentials. Look for `"status": "ok"` and `"action_status": "executed"`
+in the final JSON. Execution uses the in-memory supplier adapter. The services stay
+up for inspection. Use `make governance-up` to start them without creating a case.
 
 | Service | URL |
 | --- | --- |
@@ -177,7 +200,8 @@ Stop the stack while preserving local volumes:
 make governance-down
 ```
 
-Docker publishes PostgreSQL on host port 55432 by default to avoid colliding with a local
+Compose binds published ports to loopback. Development headers are trusted locally.
+Keep this configuration on a trusted workstation. Docker publishes PostgreSQL on host port 55432 by default to avoid colliding with a local
 PostgreSQL installation. Override it with `POSTGRES_HOST_PORT` if needed. Use `make down-v` only
 when you also want to remove local volumes.
 
@@ -248,27 +272,32 @@ principal carrying the `approver` role must POST a decision to
 
 ## Configure Live Providers
 
-Copy `.env.example` to `.env` with `make env`, then set `MODEL_BACKEND` to `openai`, `bedrock`,
-or `litellm`. The default remains `deterministic`.
+For the service stack, create `.env` with `make env`, then set `MODEL_BACKEND` to `openai`, `bedrock`,
+or `litellm`. The default remains `deterministic`. The CLI always uses local rules.
+Check your data-sharing policy and provider charges before enabling an external service.
 
-- OpenAI requires `OPENAI_API_KEY` and uses the native Responses API adapter.
+- OpenAI uses `OPENAI_API_KEY` and an `OPENAI_MODEL` available to your account.
 - Bedrock requires AWS credentials and `BEDROCK_MODEL_ID` and uses Converse.
 - LiteLLM requires a reachable proxy and a configured logical model alias.
 
-LiteLLM runs under the opt-in `gateway` Compose profile and is intentionally not installed into
-the application environment: the proxy currently carries its own MCP dependency line, while this
-project targets the current MCP v2 SDK. Set a non-empty LITELLM_MASTER_KEY and
-LITELLM_BEDROCK_MODEL before starting it with `make gateway-up`.
+The optional proxy runs under the `gateway` Compose profile. Configure
+`LITELLM_MASTER_KEY`, `LITELLM_BEDROCK_MODEL` and AWS access before `make gateway-up`.
+Point the API container at `http://litellm:4000/v1` via `LITELLM_BASE_URL`, and set
+`LITELLM_API_KEY` to a valid proxy key. Recreate the API after configuration changes.
 
 Live-provider promotion requires the evaluation suite to pass for the exact model and prompt
 version. Provider fallback is never allowed to weaken a case's data-classification policy.
 
 ## Environment Variables
 
+`make env` copies [.env.example](.env.example) only when `.env` is absent.
+The template supplies all settings needed by the local stack. Compose overrides
+the database and checkpoint settings for its internal network.
+
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `MODEL_BACKEND` | Yes | `deterministic`, `openai`, `bedrock`, or `litellm` |
-| `OPENAI_API_KEY` | For OpenAI | Server-side OpenAI credential |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | For OpenAI | Server-side credential and model ID |
 | `BEDROCK_MODEL_ID` | For Bedrock | Bedrock Converse model identifier |
 | `LITELLM_BASE_URL` | For LiteLLM | Trusted gateway endpoint |
 | `DATABASE_URL` | For PostgreSQL | SQLAlchemy async database URL |
@@ -283,30 +312,50 @@ generated review outputs containing sensitive information.
 
 ## Development And Quality Checks
 
-Run the credential-free quality suite through Docker:
+In an active Python virtual environment, install the development tools and run the
+unit tests without Docker.
 
 ```bash
-make test
-make test-unit
-make test-integration
-make test-eval
-make lint
-make typecheck
-make iac-test
+python -m pip install -e ".[dev]"
+python -m pytest tests/unit
 ```
 
-Use `make test-checkpoint` for the focused two-runtime PostgreSQL recovery test and `make test-mcp`
-for the transport-free MCP protocol test. `make iac-test` executes CDK assertions and TypeScript
-checks in the Node tooling container. Migrations, formatting, smoke checks, and CDK commands also
-run in containers.
+`make test-unit` runs the same tests. For the full suite, use Docker.
 
-Run `make help` for the complete command list.
+```bash
+make lint
+make typecheck
+make test
+make iac-test
+make down
+```
+
+`make test` includes the unit, integration and evaluation suites with PostgreSQL
+checkpoint recovery. Use `make test-integration`, `make test-eval`, `make test-checkpoint`
+or `make test-mcp` to narrow the run. `make iac-test` runs the CDK assertions and
+TypeScript checks without deploying resources. Run `make help` for all targets.
+
+[GitHub Actions](https://github.com/prkhunti/VendorLens-Next/actions/workflows/ci.yaml)
+also builds the Python distribution, exercises an installed wheel outside the checkout
+on Linux and Windows, and runs `make smoke` on Linux.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Installation rejects the Python version | Check `python3 --version` and create a fresh environment with Python 3.12 or newer. |
+| `vendorlens` is missing | Activate the environment used for installation or run the executable directly from `.venv/bin` or `.venv\Scripts`. |
+| CLI exits with code 2 | Check the JSON, document titles and size limits. Choose a new output path. Validation errors omit private input. |
+| Docker reports a port conflict | Free ports 8000, 8001 and 6379. To change PostgreSQL’s host port, edit `POSTGRES_HOST_PORT` in `.env` and restart. |
+| The API fails to start | Check `make logs-api` and the [local runbook](docs/runbooks/local-development.md). Check existing `.env` settings against the template. |
+| A business endpoint rejects the request | Include the actor, tenant and role headers for local development. Use a different actor with the approver role for approval. |
 
 ## Repository Structure
 
 ```text
-VendorLens/
+VendorLens-Next/
 ├── apps/
+│   ├── cli/                    # demo, case creation, review and export
 │   ├── api/                    # FastAPI routes, dependencies, migrations
 │   ├── agent_runtime/          # AgentCore-compatible LangGraph entry point
 │   ├── approval_status/        # private Step Functions polling Lambda
@@ -324,6 +373,7 @@ VendorLens/
 │   ├── docker-compose.yaml     # base PostgreSQL, Redis, API, and profiles
 │   └── docker-compose.dev.yaml # hot-reload overlay
 ├── packages/
+│   ├── vendorlens/             # Python SDK, evidence checks and Markdown reports
 │   ├── governance/             # proposal, approval, and execution lifecycle
 │   ├── graphs/                 # bounded supplier-review workflow
 │   ├── identity/               # development and OIDC authentication
@@ -341,6 +391,8 @@ VendorLens/
 
 ## Architecture Notes
 
+- [Local review and Python SDK](docs/local-review.md)
+- [Local development runbook](docs/runbooks/local-development.md)
 - [System architecture](docs/architecture/overview.md)
 - [Cognitive and business orchestration boundary](docs/adr/0001-orchestration-boundaries.md)
 - [Provider access decision](docs/adr/0002-model-access.md)
@@ -352,126 +404,20 @@ VendorLens/
 
 ## AWS Deployment
 
-The diagrams below reflect the resources and runtime boundaries currently created by the two
-isolated AWS CDK stacks. Roadmap components that are not yet deployed are deliberately omitted.
-
-### Mandatory Demo Architecture
-
-The demo stays inside the explicit Free Plan / Free Tier allowlist. It uses synthetic data, a
-deterministic model adapter, and process memory; a Lambda cold start or redeployment can erase all
-state.
-
-```mermaid
-flowchart LR
-    Analyst["Demo analyst"] -->|"HTTPS + development identity headers"| HttpApi["Amazon API Gateway<br/>HTTP API"]
-    HttpApi -->|"Lambda proxy integration"| Api["AWS Lambda container<br/>FastAPI API"]
-
-    subgraph Runtime["Single ephemeral Lambda runtime"]
-        Api --> Graph["LangGraph supervisor"]
-        Graph --> Security["Security reviewer"]
-        Graph --> Legal["Legal reviewer"]
-        Graph --> Finance["Financial reviewer"]
-        Security --> Synthesis["Typed synthesis + recommendation"]
-        Legal --> Synthesis
-        Finance --> Synthesis
-        Model["Deterministic model adapter<br/>no external model calls"]
-        Memory["In-memory cases, checkpoints<br/>retrieval, approvals"]
-        Graph <--> Model
-        Api <--> Memory
-        Graph <--> Memory
-        Synthesis -->|"typed response"| Api
-    end
-
-    Api -.->|"application logs"| Logs["Amazon CloudWatch Logs<br/>7-day retention"]
-    Budget["AWS Budgets<br/>USD 1 alert"] -.-> Account["AWS account billing"]
-
-    Guard["CDK synthesis guard"] -.->|"rejects Bedrock, AgentCore, VPC,<br/>RDS, ECS, OpenSearch and Step Functions"| Runtime
-```
-
-### Production Architecture
-
-Production is intentionally billable and durable. Public traffic terminates at a protected load
-balancer; application workloads run in private subnets, and PostgreSQL runs in isolated Multi-AZ
-database subnets. Human approval is outside the cognitive agent loop.
-
-```mermaid
-flowchart TB
-    Analyst["Enterprise analyst"] -->|"sign in"| IdP["Enterprise OIDC provider"]
-    IdP -->|"short-lived access token"| Analyst
-    Analyst -->|"HTTPS + bearer token"| DNS["Amazon Route 53"]
-    AgentClient["Authorized agent client"]
-
-    subgraph AwsAccount["Production AWS account"]
-        DNS --> WAF["AWS WAF<br/>managed rule groups"]
-
-        subgraph VPC["VPC across three Availability Zones"]
-            subgraph Public["Public subnets"]
-                ALB["Application Load Balancer<br/>TLS certificate"]
-                NAT["Three NAT gateways"]
-            end
-
-            subgraph Application["Private application subnets"]
-                API["ECS Fargate API<br/>FastAPI, 2-10 tasks"]
-                Outbox["ECS Fargate outbox workers<br/>two tasks"]
-                MCP["ECS Fargate MCP server<br/>two tasks + Cloud Map"]
-                ApprovalLambda["Approval-status Lambda"]
-                AgentRuntime["Bedrock AgentCore Runtime<br/>LangGraph multi-agent workflow"]
-            end
-
-            subgraph Database["Private isolated database subnets"]
-                Postgres["Amazon RDS PostgreSQL 16<br/>Multi-AZ + pgvector"]
-            end
-
-            S3Endpoint["S3 gateway endpoint"]
-
-            ALB -->|"OIDC-protected API requests"| API
-            API -->|"cases, reviews, checkpoints,<br/>actions and transactional outbox"| Postgres
-            Outbox <-->|"leased outbox records"| Postgres
-            MCP <-->|"approved immutable actions"| Postgres
-            ApprovalLambda -->|"read committed action status"| Postgres
-            AgentRuntime <-->|"durable LangGraph checkpoints"| Postgres
-            API -->|"private service discovery"| MCP
-            API --> S3Endpoint
-        end
-
-        WAF --> ALB
-
-        AgentClient -->|"invoke stable endpoint"| AgentEndpoint["AgentCore Runtime endpoint"]
-        AgentEndpoint --> AgentRuntime
-
-        API -->|"Bedrock Converse"| Bedrock["Amazon Bedrock<br/>approved foundation model"]
-        AgentRuntime -->|"model invocation"| Bedrock
-        S3Endpoint --> Evidence["Amazon S3 evidence bucket<br/>KMS, versioning, Object Lock"]
-
-        Outbox -->|"idempotent start execution"| StepFunctions["AWS Step Functions Standard<br/>formal human-approval workflow"]
-        StepFunctions -->|"poll every five minutes"| ApprovalLambda
-
-        API -.-> Telemetry["CloudWatch Logs, metrics and alarms"]
-        Outbox -.-> Telemetry
-        MCP -.-> Telemetry
-        StepFunctions -.-> Telemetry
-        AgentRuntime -.-> Observability["AgentCore telemetry<br/>CloudWatch + AWS X-Ray"]
-
-        KMS["AWS KMS customer-managed key"] -.->|"encrypts"| Postgres
-        KMS -.->|"encrypts"| Evidence
-        KMS -.->|"encrypts"| Telemetry
-        BudgetProd["AWS Budgets<br/>monthly production alert"] -.-> Billing["Production AWS account spend"]
-    end
-
-    API -.->|"validate issuer, audience and JWKS"| IdP
-    MCP -->|"narrow idempotent write<br/>only after approval"| SupplierSystem["Enterprise supplier system"]
-```
-
-Follow the strict deployment instructions in
-[docs/runbooks/aws-deployment.md](docs/runbooks/aws-deployment.md):
-
-- mandatory demo: Free Plan / Free Tier eligible services only, deterministic, and ephemeral;
-- production: intentionally billable, durable, private, Multi-AZ, and AgentCore-enabled.
+AWS is optional. The demo stack uses deterministic generation and ephemeral memory.
+The production template provisions billable infrastructure, including a private
+Multi-AZ database. Review the [architecture diagrams](docs/architecture/aws.md) and
+[deployment runbook](docs/runbooks/aws-deployment.md) before deploying either stack.
+Verify account eligibility and costs separately. Existing `SupplierAssurance` resource
+names and the `supplier_assurance` database name remain for compatibility.
 
 ## Status And Limitations
 
 - VendorLens is early-stage software. Production deployment and operational readiness
   have not been established.
+- Keyword rules can miss risks or misread negation. A literal quotation match verifies
+  that the words occur in the source. A person still needs to assess meaning and completeness.
+  Local reports are unsigned and cannot authorize a supplier decision.
 - The deterministic provider proves workflow behavior and safety rules; it does not measure live
   model quality.
 - The demo CDK stack is intentionally ephemeral and excludes durable, billable production
@@ -497,7 +443,7 @@ Follow the strict deployment instructions in
 3. Add an actual supplier sandbox API and Step Functions callback-token ingestion.
 4. Add OpenSearch hybrid retrieval, OpenTelemetry, Langfuse, Ragas, Promptfoo, and ShipEval.
 
-See docs/architecture/overview.md for system boundaries and delivery sequencing.
+See [the system overview](docs/architecture/overview.md) for system boundaries and delivery sequencing.
 
 ## Project Policies
 
@@ -506,7 +452,6 @@ External issues and pull requests are welcome. Start with the [contribution back
 
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Changelog](CHANGELOG.md)
-
 - [Contributing policy](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [MIT License](LICENSE)

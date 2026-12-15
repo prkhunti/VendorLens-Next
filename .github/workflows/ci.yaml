@@ -17,14 +17,19 @@ jobs:
       - name: Validate Compose
         run: |
           make env
-          docker compose -f infra/docker-compose.yaml config --quiet
-          docker compose -f infra/docker-compose.yaml -f infra/docker-compose.dev.yaml config --quiet
+          docker compose --env-file .env -f infra/docker-compose.yaml --profile "*" config --quiet
+          docker compose --env-file .env -f infra/docker-compose.yaml -f infra/docker-compose.dev.yaml config --quiet
       - name: Lint
         run: make lint
       - name: Typecheck
         run: make typecheck
       - name: Test
         run: make test
+      - name: Verify retrieval, review, independent approval and MCP execution
+        run: make smoke
+      - name: Stop test stack
+        if: always()
+        run: make governance-down
 
   infrastructure:
     runs-on: ubuntu-latest
@@ -34,16 +39,32 @@ jobs:
         run: make iac-test
 
   package:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.14"
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - run: python -m pip install build
       - run: python -m build
       - name: Install wheel and exercise the CLI outside the checkout
+        shell: bash
         run: |
-          python -m venv /tmp/vendorlens-wheel
-          /tmp/vendorlens-wheel/bin/python -m pip install dist/*.whl
-          python scripts/package-smoke.py /tmp/vendorlens-wheel/bin/vendorlens
+          python -m venv .venv
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            source .venv/Scripts/activate
+          else
+            source .venv/bin/activate
+          fi
+          python -m pip install dist/*.whl
+          python scripts/package-smoke.py

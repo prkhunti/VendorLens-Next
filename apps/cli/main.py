@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the local draft CLI and return a process exit status."""
     parser = argparse.ArgumentParser(description="VendorLens offline draft supplier reviews")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("demo", help="Review a synthetic supplier without writing files")
     init = sub.add_parser("init", help="Write a synthetic case JSON (never overwrites)")
     init.add_argument("path", type=Path, nargs="?", default=Path("vendorlens-case.json"))
     review = sub.add_parser("review", help="Run deterministic rules; no model or tool calls")
@@ -55,7 +56,16 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "init":
+        if args.command == "demo":
+            draft = asyncio.run(review_case(SupplierCaseCreate.model_validate(_EXAMPLE)))
+            result = draft.result
+            print(f"{draft.source.supplier_name} | {len(result.findings)} findings")
+            for finding in sorted(result.findings, key=lambda f: (f.category.value, f.title)):
+                source = finding.evidence[0].document_title if finding.evidence else "no evidence"
+                print(f"  {finding.severity.value:8} {finding.title} [{source}]")
+            print(f"Suggested outcome: {result.recommendation.decision.value}")
+            print("Draft requires human review. No action taken.")
+        elif args.command == "init":
             _write(args.path, json.dumps(_EXAMPLE, indent=2) + "\n")
             print(f"Created synthetic case: {args.path}")
         elif args.command == "review":

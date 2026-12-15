@@ -17,3 +17,10 @@ node_modules
 infra/iac/cdk.out
 infra/iac/dist
 output
+vendorlens-case.json
+vendorlens-output/
+another-report.md
+reports/
+tmp/
+build/
+dist/

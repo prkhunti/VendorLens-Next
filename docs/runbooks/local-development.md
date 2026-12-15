@@ -2,9 +2,11 @@
 
 ## Host requirements
 
-Install Docker Desktop or Docker Engine with Compose v2, plus `make`. Do not create a project
-virtual environment or install Python, Node.js, CDK, or the AWS CLI for this repository. Those
-tools run in purpose-built containers.
+For the service stack, install Docker Desktop or Docker Engine with Compose v2
+(supporting `up --wait`), plus Make. Containers supply the application runtimes.
+Use the [Python quick start](../../README.md#quick-start-cli-demo) for the standalone
+CLI or install `python -m pip install -e ".[dev]"` in a virtual environment for
+`make test-unit`. Neither of these paths requires Docker.
 
 ## Fast path
 
@@ -30,7 +32,6 @@ network calls.
 Run:
 
 ```bash
-make governance-up
 make smoke
 ```
 
@@ -53,7 +54,7 @@ new runtime using PostgreSQL. Use `make test-mcp` for the transport-free MCP pro
 
 ## Quality and infrastructure checks
 
-All checks run in isolated tool containers with the repository bind-mounted:
+These checks run in isolated tool containers with the repository bind-mounted:
 
 ```bash
 make lint
@@ -71,7 +72,7 @@ from inside the same tooling container.
 OpenSearch remains opt-in:
 
 ```bash
-docker compose -f infra/docker-compose.yaml --profile search up -d
+docker compose --env-file .env -f infra/docker-compose.yaml --profile search up -d
 ```
 
 LiteLLM is isolated because its proxy dependencies must not constrain the MCP v2 runtime. Set

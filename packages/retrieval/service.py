@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from packages.persistence.models import DocumentChunkRecord, DocumentRecord
@@ -193,7 +193,7 @@ class PgVectorRetrievalService:
         """Run a tenant-scoped cosine-distance query."""
         query_vector = (await self._embeddings.embed([query]))[0]
         embedding_column: Any = DocumentChunkRecord.embedding
-        distance = embedding_column.cosine_distance(query_vector)
+        distance: ColumnElement[float] = embedding_column.cosine_distance(query_vector)
         statement = (
             select(
                 DocumentChunkRecord,

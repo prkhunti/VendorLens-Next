@@ -1,6 +1,7 @@
 services:
   api:
     command:
+      - sh
       - scripts/api-entrypoint.sh
       - --reload
     volumes:
