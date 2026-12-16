@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from apps.api.dependencies import ApplicationContainer, create_container
 from packages.governance.repositories import ActionNotFoundError
@@ -21,6 +22,7 @@ from packages.graphs.supplier_review import (
     ReviewExecutionStateError,
 )
 from packages.identity.auth import AuthenticationError
+from packages.model_gateway.structured import ModelError
 from packages.persistence.repositories import CaseNotFoundError, ReviewNotFoundError
 from packages.schemas.actions import (
     ActionProposalRequest,
@@ -59,6 +61,11 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.container = active_container
+
+    @app.exception_handler(ModelError)
+    async def model_failure(request: Request, exc: ModelError) -> JSONResponse:
+        """Expose only the gateway's sanitized failure message."""
+        return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": str(exc)})
 
     def get_container(request: Request) -> ApplicationContainer:
         return request.app.state.container
@@ -260,9 +267,7 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
                     payload={
                         "execution_id": str(execution_id),
                         "initiated_by": principal.subject,
-                        "evidence_confirmation_required": (
-                            payload.require_evidence_confirmation
-                        ),
+                        "evidence_confirmation_required": (payload.require_evidence_confirmation),
                     },
                 )
             )

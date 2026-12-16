@@ -1,4 +1,4 @@
-"""Create offline supplier-review drafts without starting the service stack."""
+"""Create supplier-review drafts without starting the service stack."""
 
 from __future__ import annotations
 
@@ -8,11 +8,14 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import get_args
 
 from pydantic import ValidationError
 from vendorlens import DraftReview, render_markdown, review_case
 
+from packages.model_gateway.structured import ModelError
 from packages.schemas.cases import SupplierCaseCreate
+from packages.settings import ModelProvider
 
 _EXAMPLE = {
     "supplier_name": "Northstar Analytics (synthetic)",
@@ -43,12 +46,20 @@ def _write(path: Path, content: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the local draft CLI and return a process exit status."""
-    parser = argparse.ArgumentParser(description="VendorLens offline draft supplier reviews")
+    parser = argparse.ArgumentParser(description="VendorLens draft supplier reviews")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("demo", help="Review a synthetic supplier without writing files")
+    demo = sub.add_parser("demo", help="Review a synthetic supplier without writing files")
     init = sub.add_parser("init", help="Write a synthetic case JSON (never overwrites)")
     init.add_argument("path", type=Path, nargs="?", default=Path("vendorlens-case.json"))
-    review = sub.add_parser("review", help="Run deterministic rules; no model or tool calls")
+    review = sub.add_parser("review", help="Create a draft using rules or a selected model")
+    for command in (demo, review):
+        command.add_argument(
+            "--provider",
+            choices=get_args(ModelProvider),
+            default="deterministic",
+            help="Default: offline rules. Live providers receive case text.",
+        )
+        command.add_argument("--model", help="Model tag, ID or proxy alias for the chosen provider")
     review.add_argument("case", type=Path)
     review.add_argument("--output", type=Path, required=True, help="New private output directory")
     export = sub.add_parser("report", help="Validate an existing draft and export Markdown")
@@ -56,8 +67,18 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command in {"demo", "review"}:
+            if args.model is not None and args.provider == "deterministic":
+                parser.error("--model requires a live --provider")
+            case = (
+                SupplierCaseCreate.model_validate(_EXAMPLE)
+                if args.command == "demo"
+                else SupplierCaseCreate.model_validate_json(_read(args.case))
+            )
+            draft = asyncio.run(review_case(case, provider=args.provider, model=args.model))
+            label = f" ({draft.model})" if draft.model else ""
+            print(f"Backend: {draft.result.model_backend}{label}")
         if args.command == "demo":
-            draft = asyncio.run(review_case(SupplierCaseCreate.model_validate(_EXAMPLE)))
             result = draft.result
             print(f"{draft.source.supplier_name} | {len(result.findings)} findings")
             for finding in sorted(result.findings, key=lambda f: (f.category.value, f.title)):
@@ -69,8 +90,6 @@ def main(argv: list[str] | None = None) -> int:
             _write(args.path, json.dumps(_EXAMPLE, indent=2) + "\n")
             print(f"Created synthetic case: {args.path}")
         elif args.command == "review":
-            case = SupplierCaseCreate.model_validate_json(_read(args.case))
-            draft = asyncio.run(review_case(case))
             markdown = render_markdown(draft)
             args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
             _write(args.output / "review.json", draft.model_dump_json(indent=2) + "\n")
@@ -82,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
             _write(args.output, render_markdown(draft))
             print(f"Draft report: {args.output}")
         return 0
+    except ModelError as exc:
+        print(f"VendorLens: {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, ValidationError):
         # Validation exceptions can include private input. Do not echo their payloads.
         print(

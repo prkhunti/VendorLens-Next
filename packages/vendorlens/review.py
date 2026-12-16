@@ -13,8 +13,11 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from packages.graphs.supplier_review import SupplierReviewWorkflow
 from packages.model_gateway.deterministic import DeterministicBackend
+from packages.model_gateway.factory import create_model_backend
+from packages.model_gateway.structured import ModelError, StructuredBackend
 from packages.schemas.cases import CaseStatus, SupplierCase, SupplierCaseCreate
 from packages.schemas.reviews import ReviewResult
+from packages.settings import ModelProvider, Settings
 
 
 class DraftReview(BaseModel):
@@ -33,6 +36,7 @@ class DraftReview(BaseModel):
     source: SupplierCase
     source_sha256: dict[str, str]
     result: ReviewResult
+    model: str | None = None
 
     @model_validator(mode="after")
     def _validate_evidence(self) -> Self:
@@ -61,13 +65,19 @@ def _hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-async def review_case(case: SupplierCaseCreate) -> DraftReview:
-    """Run the offline rule-based workflow and validate its cited quotations.
+async def review_case(
+    case: SupplierCaseCreate, *, provider: ModelProvider = "deterministic", model: str | None = None
+) -> DraftReview:
+    """Run the selected review workflow and validate its cited quotations.
 
     Parameters
     ----------
     case : SupplierCaseCreate
         Supplier identity and extracted document text; titles must be unique.
+    provider : ModelProvider
+        Explicit live provider or the offline deterministic default.
+    model : str | None
+        Override the selected provider's configured model or proxy alias.
 
     Returns
     -------
@@ -80,6 +90,18 @@ async def review_case(case: SupplierCaseCreate) -> DraftReview:
         raise ValueError("Document titles must be unique")
     if sum(len(doc.content.encode("utf-8")) for doc in case.documents) > 1_000_000:
         raise ValueError("Document text exceeds the 1 MB local review limit")
+    if provider == "deterministic" and model is not None:
+        raise ValueError("Choose a model provider before setting model")
+    try:
+        backend = (
+            DeterministicBackend()
+            if provider == "deterministic"
+            else create_model_backend(Settings(model_backend=provider), model=model)
+        )
+    except Exception:
+        raise ModelError(
+            "Invalid provider configuration. Check model, endpoint and credentials"
+        ) from None
     now = datetime.now(UTC)
     source = SupplierCase(
         **case.model_dump(),
@@ -91,11 +113,12 @@ async def review_case(case: SupplierCaseCreate) -> DraftReview:
     )
     # Suppress ambient tracing so local source text is not sent to a tracing service.
     with tracing_context(enabled=False):
-        result = await SupplierReviewWorkflow(DeterministicBackend()).run(source)
+        result = await SupplierReviewWorkflow(backend).run(source)
     return DraftReview(
         source=source,
         source_sha256={doc.title: _hash(doc.content) for doc in source.documents},
         result=result,
+        model=backend.model if isinstance(backend, StructuredBackend) else None,
     )
 
 
@@ -126,7 +149,12 @@ def render_markdown(draft: DraftReview) -> str:
         "",
         "**DRAFT — requires human review. No approval or enterprise action has occurred.**",
         "",
-        "Backend: deterministic keyword rules. Not a compliance assessment or live-model review.",
+        (
+            "Backend: deterministic keyword rules."
+            if draft.result.model_backend == "deterministic"
+            else f"Model backend: {_text(draft.result.model_backend)} "
+            f"({_text(draft.model or 'unspecified')})."
+        ),
         "Literal quotation checks do not prove semantic support or complete risk coverage.",
         "",
         f"Suggested outcome: **{draft.result.recommendation.decision.value}**",
@@ -148,9 +176,7 @@ def render_markdown(draft: DraftReview) -> str:
             f"{_text(finding.title)} | {status} |"
         )
     if not findings:
-        lines.extend(
-            ["", "No keyword findings. This does not establish that the supplier is safe."]
-        )
+        lines.extend(["", "No findings. This does not establish that the supplier is safe."])
     for finding in findings:
         lines.extend(
             [

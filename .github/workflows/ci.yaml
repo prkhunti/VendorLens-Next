@@ -17,6 +17,7 @@ jobs:
       - name: Validate Compose
         run: |
           make env
+          docker compose --env-file .env -f infra/docker-compose.yaml -f infra/docker-compose.qwen.yaml --profile governance config --quiet
           docker compose --env-file .env -f infra/docker-compose.yaml --profile "*" config --quiet
           docker compose --env-file .env -f infra/docker-compose.yaml -f infra/docker-compose.dev.yaml config --quiet
       - name: Lint

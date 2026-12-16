@@ -4211,6 +4211,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
+    { name = "httpx" },
     { name = "langchain" },
     { name = "langgraph" },
     { name = "langsmith" },
@@ -4237,7 +4238,6 @@ dev = [
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "fastapi" },
-    { name = "httpx" },
     { name = "langgraph-checkpoint-postgres" },
     { name = "mangum" },
     { name = "mcp" },
@@ -4293,7 +4293,7 @@ requires-dist = [
     { name = "docling", marker = "extra == 'worker'", specifier = ">=2.50,<3" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.116,<1" },
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.116,<1" },
-    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28,<1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "langchain", specifier = ">=1.0,<2" },
     { name = "langfuse", marker = "extra == 'observability'", specifier = ">=3.0,<4" },
     { name = "langgraph", specifier = ">=1.0,<2" },

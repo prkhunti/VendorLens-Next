@@ -16,6 +16,7 @@ stack adds persistent cases, analyst confirmation and independent approval.
 | Goal | Start here | Requirements |
 | --- | --- | --- |
 | See a review in the terminal | [Run the demo](#quick-start-cli-demo) | Python 3.12+ |
+| Run a free local LLM | [Try Qwen](#run-local-qwen) | Ollama and the CLI, or Docker Compose v2 and Make |
 | Generate a risk register and inspect quotations | [Review a case](#review-a-local-case) | Installed CLI and JSON |
 | Integrate with a Python application | [Use the SDK](docs/local-review.md#python-sdk) | Python 3.12+ |
 | Explore the REST API | [Start the API](#quick-start-credential-free-docker-stack) | Docker Compose v2 and Make |
@@ -30,7 +31,8 @@ more evidence. An analyst can inspect the draft before any decision reaches an a
 
 ## Key Features
 
-- **Local drafts** run deterministic keyword rules with no API key, database or Docker.
+- **Local drafts** use offline keyword rules by default. Choose a local model through
+  Ollama or opt into OpenAI, Amazon Bedrock or a LiteLLM proxy.
 - **Evidence checks** match quotes to document titles and source text, record SHA-256
   hashes and recheck the saved draft before exporting Markdown.
 - **Specialist reviews** run security, legal and financial checks in parallel through
@@ -71,6 +73,7 @@ The AWS configuration uses Step Functions for the longer business transaction.
 | Provider | Credential | Intended use |
 | --- | --- | --- |
 | Deterministic | None | Offline development, tests, CI, and repeatable demonstrations |
+| Ollama | None | Local Qwen or another installed instruction model with JSON schema support |
 | OpenAI Responses | `OPENAI_API_KEY`, `OPENAI_MODEL` | Native hosted model generation |
 | Amazon Bedrock | AWS credentials | Converse generation and Titan embeddings |
 | LiteLLM | Gateway configuration | Isolated logical-model routing through a trusted proxy |
@@ -116,6 +119,7 @@ commands on Windows, replace `vendorlens` with `.\.venv\Scripts\vendorlens.exe`.
 The demo creates no case or report files. Run it as often as you like.
 
 ```text
+Backend: deterministic
 Northstar Analytics (synthetic) | 4 findings
   high     Financial continuity concern [Financial statement]
   high     Unlimited liability clause [Contract]
@@ -124,6 +128,58 @@ Northstar Analytics (synthetic) | 4 findings
 Suggested outcome: escalate
 Draft requires human review. No action taken.
 ```
+
+## Run Local Qwen
+
+Qwen runs on your machine without an API key or per-request charges. Choose either
+the CLI for a draft or Docker for the complete approval workflow. The first model
+download is about 1 GB. Allow additional space for the runtime and Docker images.
+CPU inference can take several minutes.
+
+### CLI draft
+
+After the [CLI setup](#quick-start-cli-demo), install and start [Ollama](https://ollama.com/download).
+If the desktop app is already running, skip `ollama serve`. Otherwise run it in a
+separate terminal. Then run these commands in your activated Python environment.
+
+```bash
+ollama pull qwen2.5:1.5b-instruct
+vendorlens demo --provider ollama --model qwen2.5:1.5b-instruct
+```
+
+To save a synthetic draft and recheck its citations, use fresh output paths.
+Skip `init` if you already have a case.
+
+```bash
+vendorlens init
+vendorlens review vendorlens-case.json --provider ollama --model qwen2.5:1.5b-instruct --output reports/qwen
+vendorlens report reports/qwen/review.json --output reports/checked.md
+```
+
+Check the backend and model in the draft. Inspect each quotation against its source
+before relying on the finding. To switch models, run `ollama list` and pass another
+installed local tag to `--model`. If omitted, the Ollama provider uses `OLLAMA_MODEL`.
+
+### Docker with approval and MCP execution
+
+Use Docker Compose v2 and Make in a fresh checkout with the example settings.
+Stop any running VendorLens stack first. This path runs Ollama inside Docker,
+so you can skip the host CLI and Ollama installations.
+
+```bash
+make qwen-smoke
+make qwen-down
+```
+
+The first command pulls the selected model if needed, then runs the
+[governed flow](#complete-governed-docker-flow) on synthetic documents. It simulates
+the analyst and a separate approver, checks literal citations and replays the approved
+MCP call to verify that it returns the same receipt. Look for `"model_backend": "ollama"`,
+`"status": "ok"` and `"action_status": "executed"`. The supplier system is simulated.
+Use `make qwen-up` to start the services without creating a case. The API remains
+available at [localhost:8000/docs](http://localhost:8000/docs) until `make qwen-down`.
+The model and database volumes persist. Docker uses its own model cache and keeps
+Ollama off the host network. Set `OLLAMA_MODEL` in `.env` to change the downloaded tag.
 
 ## Review A Local Case
 
@@ -272,9 +328,31 @@ principal carrying the `approver` role must POST a decision to
 
 ## Configure Live Providers
 
-For the service stack, create `.env` with `make env`, then set `MODEL_BACKEND` to `openai`, `bedrock`,
-or `litellm`. The default remains `deterministic`. The CLI always uses local rules.
-Check your data-sharing policy and provider charges before enabling an external service.
+The CLI and [Python SDK](docs/local-review.md#python-sdk) default to offline rules even if
+`MODEL_BACKEND` is set. Select a provider explicitly on `demo` or `review`. The optional
+`--model` overrides the corresponding environment setting for one run.
+
+| `--provider` | Model setting | Example |
+| --- | --- | --- |
+| `deterministic` | No model | `vendorlens demo` |
+| `ollama` | `OLLAMA_MODEL` | `vendorlens demo --provider ollama --model qwen2.5:1.5b-instruct` |
+| `openai` | `OPENAI_MODEL` | `vendorlens demo --provider openai` |
+| `bedrock` | `BEDROCK_MODEL_ID` | `vendorlens demo --provider bedrock` |
+| `litellm` | `MODEL_ALIAS` | `vendorlens demo --provider litellm --model supplier-review` |
+
+For the service stack, run `make env`, select `MODEL_BACKEND` and the matching model in
+`.env`, then run `make governance-up`. The API uses the operator's settings for every case.
+For bundled Ollama use `make qwen-up`, which sets the internal endpoint automatically.
+`/health` reports the configured backend. Run a review to check model availability.
+
+Live requests send case details, document titles and passages, specialist findings and
+any analyst confirmation to the selected endpoint across the review. Use a trusted
+endpoint and check data-sharing rules and charges first. No automatic provider fallback
+occurs. Invalid citations or malformed replies stop the review.
+
+- Ollama defaults to `http://127.0.0.1:11434` on the host. Use local tags only.
+  Each serialized user prompt, including metadata, is limited to 6,000 UTF-8 bytes.
+  Supply short excerpts for this mode. Larger prompts fail explicitly.
 
 - OpenAI uses `OPENAI_API_KEY` and an `OPENAI_MODEL` available to your account.
 - Bedrock requires AWS credentials and `BEDROCK_MODEL_ID` and uses Converse.
@@ -296,7 +374,8 @@ the database and checkpoint settings for its internal network.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `MODEL_BACKEND` | Yes | `deterministic`, `openai`, `bedrock`, or `litellm` |
+| `MODEL_BACKEND` | No | Service provider, defaults to `deterministic` |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Optional | Ollama endpoint and model tag, defaults to `qwen2.5:1.5b-instruct` |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | For OpenAI | Server-side credential and model ID |
 | `BEDROCK_MODEL_ID` | For Bedrock | Bedrock Converse model identifier |
 | `LITELLM_BASE_URL` | For LiteLLM | Trusted gateway endpoint |
@@ -337,7 +416,9 @@ TypeScript checks without deploying resources. Run `make help` for all targets.
 
 [GitHub Actions](https://github.com/prkhunti/VendorLens-Next/actions/workflows/ci.yaml)
 also builds the Python distribution, exercises an installed wheel outside the checkout
-on Linux and Windows, and runs `make smoke` on Linux.
+on Linux and Windows, and runs `make smoke` on Linux. The manual
+[Local Qwen review](https://github.com/prkhunti/VendorLens-Next/actions/workflows/qwen.yaml)
+workflow runs `make qwen-smoke` separately so normal CI needs no model download.
 
 ## Troubleshooting
 
@@ -346,6 +427,7 @@ on Linux and Windows, and runs `make smoke` on Linux.
 | Installation rejects the Python version | Check `python3 --version` and create a fresh environment with Python 3.12 or newer. |
 | `vendorlens` is missing | Activate the environment used for installation or run the executable directly from `.venv/bin` or `.venv\Scripts`. |
 | CLI exits with code 2 | Check the JSON, document titles and size limits. Choose a new output path. Validation errors omit private input. |
+| Ollama fails to respond | Check `ollama list`, the selected tag and `OLLAMA_BASE_URL`. In Docker run `docker compose --env-file .env -f infra/docker-compose.yaml -f infra/docker-compose.qwen.yaml logs ollama`. |
 | Docker reports a port conflict | Free ports 8000, 8001 and 6379. To change PostgreSQL’s host port, edit `POSTGRES_HOST_PORT` in `.env` and restart. |
 | The API fails to start | Check `make logs-api` and the [local runbook](docs/runbooks/local-development.md). Check existing `.env` settings against the template. |
 | A business endpoint rejects the request | Include the actor, tenant and role headers for local development. Use a different actor with the approver role for approval. |
@@ -415,6 +497,9 @@ names and the `supplier_assurance` database name remain for compatibility.
 
 - VendorLens is early-stage software. Production deployment and operational readiness
   have not been established.
+- Live specialists each identify at most one risk. Passages are ranked by domain keywords
+  and the selected passage is copied from the source. A model may overlook risks or
+  choose an irrelevant passage. A high or critical finding blocks an `approve` recommendation.
 - Keyword rules can miss risks or misread negation. A literal quotation match verifies
   that the words occur in the source. A person still needs to assess meaning and completeness.
   Local reports are unsigned and cannot authorize a supplier decision.

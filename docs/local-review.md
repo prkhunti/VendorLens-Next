@@ -33,10 +33,21 @@ draft = asyncio.run(review_case(case))
 print(render_markdown(draft))
 ```
 
-The SDK reuses the existing LangGraph workflow and explicitly selects the deterministic
-backend and disables ambient LangSmith tracing for the review. `MODEL_BACKEND` does not enable a hosted provider in this path. No enterprise
-action is proposed, approved or executed. This local run has no durable checkpoint or
-shared tenant authentication; use the governed API for that lifecycle.
+The CLI and SDK default to deterministic rules and disable ambient LangSmith tracing.
+`MODEL_BACKEND` controls the service only. To use [local Qwen](../README.md#run-local-qwen)
+after pulling the model, pass the provider and optional model explicitly.
+
+```python
+draft = asyncio.run(review_case(case, provider="ollama", model="qwen2.5:1.5b-instruct"))
+print(draft.result.model_backend, draft.model)
+print(render_markdown(draft))
+```
+
+The other provider names are `openai`, `bedrock` and `litellm`. Each live provider receives
+case text at its configured endpoint. Check [provider settings](../README.md#configure-live-providers)
+before sending documents. Ollama accepts up to 6,000 UTF-8 bytes per serialized user prompt.
+The local draft has no durable checkpoint or shared tenant authentication. It cannot propose,
+approve or execute enterprise actions. Use the governed API for that lifecycle.
 
 ## What the report proves
 
@@ -45,8 +56,8 @@ supplied text. SHA-256 hashes identify UTF-8 source content. Findings without qu
 evidence are marked as missing evidence, not verified. Export rechecks these properties.
 
 The deterministic backend uses a small fixed keyword set. It can misread negation,
-miss risks and treat a mere mention of assurance as supplied assurance. Numeric model
-confidence in JSON is a fixture value, not a calibrated probability. A suggested
+miss risks and treat a mere mention of assurance as supplied assurance. Rule confidence values are fixtures. Live reviews use four confidence levels.
+Neither gives a calibrated probability. A suggested
 `approve` outcome is still an unapproved draft and is not a recommendation to rely
 on these rules for real supplier acceptance. Human review is always required.
 

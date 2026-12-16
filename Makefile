@@ -1,6 +1,7 @@
 COMPOSE     := docker compose --env-file .env -f infra/docker-compose.yaml
 COMPOSE_DEV := docker compose --env-file .env -f infra/docker-compose.yaml \
                               -f infra/docker-compose.dev.yaml
+COMPOSE_QWEN := $(COMPOSE) -f infra/docker-compose.qwen.yaml --profile governance
 RUN_TEST    := $(COMPOSE) --profile test run --rm -T --build --no-deps
 RUN_IAC     := $(COMPOSE) --profile tooling run --rm -T --build --no-deps iac
 RUN_IAC_AWS := $(COMPOSE) --profile tooling run --rm -T --build --no-deps \
@@ -150,6 +151,20 @@ governance-down: env ## Stop the MCP governance stack
 .PHONY: gateway-up
 gateway-up: env ## Start the isolated LiteLLM gateway profile
 	$(COMPOSE) --profile gateway up -d --wait litellm
+
+.PHONY: qwen-up qwen-smoke qwen-down
+qwen-up: env ## Start governed review with a local Ollama model
+	$(COMPOSE_QWEN) up -d --wait ollama
+	$(COMPOSE_QWEN) exec -T ollama sh -c 'ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1 || ollama pull "$$OLLAMA_MODEL"'
+	$(COMPOSE_QWEN) up -d --wait --build
+
+qwen-smoke: qwen-up ## Verify the governed flow with local Qwen and synthetic documents
+	$(COMPOSE_QWEN) --profile test run --rm -T --build --no-deps \
+		-e API_BASE_URL=http://api:8000 -e MCP_BASE_URL=http://mcp-server:8001/mcp \
+		-e EXPECTED_MODEL_BACKEND=ollama test python scripts/smoke.py
+
+qwen-down: env ## Stop the local model and governance services, preserving data
+	$(COMPOSE_QWEN) down
 
 .PHONY: smoke
 smoke: governance-up ## Exercise the governed API and MCP flow from Docker
